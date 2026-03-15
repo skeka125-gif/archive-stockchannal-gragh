@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>주가 비교 대시보드</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d1117;
+    --bg2: #161b22;
+    --bg3: #21262d;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --dim: #4d555e;
+    --green: #00ff88;
+    --cyan: #00d4ff;
+    --red: #ff4d4d;
+    --gold: #ffd700;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100vh;
+    padding: 20px 16px 40px;
+  }
+
+  /* ── Header ── */
+  .header { margin-bottom: 24px; }
+  .header-title {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(20px, 5vw, 28px);
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .title-grad {
+    background: linear-gradient(135deg, var(--green), var(--cyan));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--green);
+    border: 1px solid var(--green);
+    padding: 2px 8px;
+    border-radius: 3px;
+  }
+  .header-sub { color: var(--muted); font-size: 11px; margin-top: 5px; }
+
+  /* ── Card ── */
+  .card {
+    background: var(--bg2);
+    border: 1px solid var(--bg3);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+
+  /* ── Controls ── */
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+  .btn-group {
+    display: flex;
+    background: var(--bg);
+    border: 1px solid var(--bg3);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .btn-group button {
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+    padding: 6px 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-group button.active {
+    background: var(--green);
+    color: var(--bg);
+    font-weight: 700;
+  }
+  .btn-group button.active.mode {
+    background: var(--cyan);
+  }
+  .btn-group button:hover:not(.active) { color: var(--text); background: var(--bg3); }
+
+  .fetch-btn {
+    background: linear-gradient(135deg, var(--green), var(--cyan));
+    color: var(--bg);
+    border: none;
+    border-radius: 8px;
+    padding: 8px 20px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+  }
+  .fetch-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+  .fetch-btn:disabled { background: var(--bg3); color: var(--dim); cursor: not-allowed; transform: none; }
+
+  /* ── Chips ── */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--dim);
+    user-select: none;
+  }
+  .chip.on { color: var(--chip-color); border-color: var(--chip-color); background: color-mix(in srgb, var(--chip-color) 12%, transparent); }
+  .chip .remove {
+    font-size: 15px;
+    line-height: 1;
+    color: var(--dim);
+    padding: 0 2px;
+    transition: color 0.1s;
+  }
+  .chip .remove:hover { color: var(--red); }
+  .chip .krw-badge { font-size: 9px; color: var(--gold); opacity: 0.9; }
+
+  /* ── Add row ── */
+  .add-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .add-row input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 12px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .add-row input:focus { border-color: var(--green); }
+  .add-row input::placeholder { color: var(--dim); }
+  .add-btn {
+    background: var(--bg3);
+    color: var(--green);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 16px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .add-btn:hover { background: var(--border); }
+  .hint { color: var(--dim); font-size: 10px; }
+  .err { color: var(--red); font-size: 11px; }
+
+  /* ── Chart ── */
+  .chart-wrap {
+    position: relative;
+    min-height: 300px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas { display: block; }
+  .placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    color: var(--dim);
+    font-size: 13px;
+    text-align: center;
+  }
+  .placeholder .icon { font-size: 38px; }
+  .placeholder strong { color: var(--green); }
+
+  /* ── Loader ── */
+  .loader-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .spinner {
+    width: 38px; height: 38px;
+    border: 3px solid var(--bg3);
+    border-top-color: var(--green);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  .loader-sym { color: var(--green); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Stats ── */
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+  .stat-card {
+    background: var(--bg);
+    border: 1px solid var(--bg3);
+    border-radius: 8px;
+    padding: 10px 14px;
+    border-left: 3px solid var(--chip-color);
+  }
+  .stat-label { color: var(--muted); font-size: 10px; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stat-value { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  .stat-value.pos { color: var(--green); }
+  .stat-value.neg { color: var(--red); }
+  .stat-value.na { color: var(--dim); }
+  .stat-period { color: var(--dim); font-size: 9px; margin-top: 3px; }
+
+  /* ── Status bar ── */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 8px 0 0;
+    flex-wrap: wrap;
+  }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dim); }
+  .status-dot.ok { background: var(--green); }
+  .status-dot.err { background: var(--red); }
+
+  .footer { color: var(--bg3); font-size: 10px; text-align: center; margin-top: 20px; }
+
+  /* ── Responsive ── */
+  @media (max-width: 480px) {
+    body { padding: 14px 12px 32px; }
+    .fetch-btn { width: 100%; justify-content: center; }
+    .add-row input { flex: 1; min-width: 0; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .fade-in { animation: fadeIn 0.35s ease; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-title">
+    <span class="title-grad">STOCK COMPARE</span>
+    <span class="badge">TERMINAL</span>
+  </div>
+  <div class="header-sub">Yahoo Finance · 실시간 주가 비교 대시보드</div>
+</div>
+
+<!-- Controls -->
+<div class="card">
+  <div class="controls">
+    <!-- Period -->
+    <div class="btn-group" id="periodGroup"></div>
+    <!-- Mode -->
+    <div class="btn-group" id="modeGroup">
+      <button class="active mode" data-mode="pct">수익률 %</button>
+      <button data-mode="abs">절대가격</button>
+    </div>
+    <!-- Fetch -->
+    <button class="fetch-btn" id="fetchBtn" onclick="fetchAll()">
+      <span>▶</span><span id="fetchLabel">데이터 조회</span>
+    </button>
+  </div>
+</div>
+
+<!-- Symbols -->
+<div class="card">
+  <div class="chips" id="chips"></div>
+</div>
+
+<!-- Add symbol -->
+<div class="card">
+  <div class="add-row">
+    <input id="inputTicker" placeholder="티커 (예: 069500.KS)" maxlength="20" style="width:170px">
+    <input id="inputLabel" placeholder="이름 (선택)" maxlength="20" style="width:130px">
+    <button class="add-btn" onclick="addSymbol()">+ 추가</button>
+    <span class="hint">KS=코스피 · KQ=코스닥</span>
+  </div>
+  <div id="addErr" class="err" style="margin-top:8px;display:none"></div>
+</div>
+
+<!-- Chart -->
+<div class="card" id="chartCard">
+  <div class="chart-wrap" id="chartWrap">
+    <div class="placeholder" id="placeholder">
+      <div class="icon">📈</div>
+      <div>종목을 선택하고 <strong>▶ 데이터 조회</strong>를 눌러주세요</div>
+    </div>
+  </div>
+  <div class="status-bar" id="statusBar" style="display:none"></div>
+</div>
+
+<!-- Stats -->
+<div id="statsWrap" style="display:none">
+  <div class="stats" id="stats"></div>
+</div>
+
+<div class="footer">데이터 출처: Yahoo Finance · 참고용이며 투자 조언이 아닙니다</div>
+
+<script>
+// ── Config ──────────────────────────────────────────────
+const COLORS = [
+  '#00ff88','#ff6b35','#00d4ff','#ffd700','#ff4d8d',
+  '#a78bfa','#fb923c','#34d399','#f87171','#60a5fa',
+  '#e879f9','#facc15'
+];
+
+const PERIODS = [
+  { label:'1W', days:7 },
+  { label:'1M', days:30 },
+  { label:'3M', days:90 },
+  { label:'6M', days:180 },
+  { label:'1Y', days:365 },
+  { label:'2Y', days:730 },
+];
+
+let symbols = [
+  { ticker:'NVDA',      label:'NVDA',          currency:'USD' },
+  { ticker:'AMD',       label:'AMD',           currency:'USD' },
+  { ticker:'GOOGL',     label:'GOOGL',         currency:'USD' },
+  { ticker:'TSLA',      label:'TSLA',          currency:'USD' },
+  { ticker:'SPY',       label:'SPY',           currency:'USD' },
+  { ticker:'QQQ',       label:'QQQ',           currency:'USD' },
+  { ticker:'SOXX',      label:'SOXX',          currency:'USD' },
+  { ticker:'411060.KS', label:'ACE KRX금현물',  currency:'KRW' },
+];
+let activeSymbols = symbols.map(s => s.ticker);
+let period = '3M';
+let mode = 'pct';
+let rawData = {};   // ticker → [{date, close}]
+let chartInstance = null;
+let fetchRunId = 0;
+
+// ── Init ─────────────────────────────────────────────────
+function init() {
+  // Period buttons
+  const pg = document.getElementById('periodGroup');
+  PERIODS.forEach(p => {
+    const b = document.createElement('button');
+    b.textContent = p.label;
+    if (p.label === period) b.classList.add('active');
+    b.onclick = () => { period = p.label; pg.querySelectorAll('button').forEach(x=>x.classList.remove('active')); b.classList.add('active'); };
+    pg.appendChild(b);
+  });
+
+  // Mode buttons
+  document.getElementById('modeGroup').querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      mode = b.dataset.mode;
+      document.getElementById('modeGroup').querySelectorAll('button').forEach(x=>x.classList.remove('active'));
+      b.classList.add('active');
+      if (Object.keys(rawData).length) rebuildChart();
+    };
+  });
+
+  // Enter key on inputs
+  ['inputTicker','inputLabel'].forEach(id => {
+    document.getElementById(id).addEventListener('keydown', e => { if(e.key==='Enter') addSymbol(); });
+  });
+
+  renderChips();
+}
+
+// ── Chips ────────────────────────────────────────────────
+function renderChips() {
+  const el = document.getElementById('chips');
+  el.innerHTML = '';
+  symbols.forEach((sym, i) => {
+    const color = COLORS[i % COLORS.length];
+    const on = activeSymbols.includes(sym.ticker);
+    const chip = document.createElement('div');
+    chip.className = 'chip' + (on ? ' on' : '');
+    chip.style.setProperty('--chip-color', color);
+    chip.innerHTML = `
+      <span onclick="toggleSymbol('${sym.ticker}')">${sym.label}${sym.currency==='KRW' ? '<span class="krw-badge"> ₩</span>' : ''}</span>
+    `;
+    el.appendChild(chip);
+  });
+}
+
+function toggleSymbol(ticker) {
+  if (activeSymbols.includes(ticker)) {
+    activeSymbols = activeSymbols.filter(t => t !== ticker);
+  } else {
+    activeSymbols.push(ticker);
+  }
+  renderChips();
+  if (Object.keys(rawData).length) rebuildChart();
+}
+
+function removeSymbol(ticker) {
+  symbols = symbols.filter(s => s.ticker !== ticker);
+  activeSymbols = activeSymbols.filter(t => t !== ticker);
+  delete rawData[ticker];
+  renderChips();
+  if (Object.keys(rawData).length) rebuildChart();
+}
+
+function addSymbol() {
+  const t = document.getElementById('inputTicker').value.trim().toUpperCase();
+  const l = document.getElementById('inputLabel').value.trim() || t;
+  const errEl = document.getElementById('addErr');
+  if (!t) return;
+  if (symbols.find(s => s.ticker === t)) {
+    errEl.textContent = `${t} 은(는) 이미 추가된 종목입니다`; errEl.style.display='block'; return;
+  }
+  errEl.style.display = 'none';
+  const currency = (t.endsWith('.KS') || t.endsWith('.KQ')) ? 'KRW' : 'USD';
+  symbols.push({ ticker:t, label:l, currency });
+  activeSymbols.push(t);
+  document.getElementById('inputTicker').value = '';
+  document.getElementById('inputLabel').value = '';
+  renderChips();
+}
+
+// ── Data fetching ─────────────────────────────────────────
+function getDateRange(days) {
+  const now = Math.floor(Date.now()/1000);
+  const from = now - days * 86400;
+  return { period1: from, period2: now };
+}
+
+// Yahoo Finance v8 via allorigins proxy (signal 없이 — 모바일 호환)
+async function fetchYahoo(ticker, days) {
+  const { period1, period2 } = getDateRange(days);
+  const interval = days <= 7 ? '1d' : days <= 90 ? '1d' : '1wk';
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?period1=${period1}&period2=${period2}&interval=${interval}&events=history`;
+  const proxy = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
+
+  const res = await fetch(proxy);
+  const json = await res.json();
+  const data = JSON.parse(json.contents);
+
+  const result = data?.chart?.result?.[0];
+  if (!result) throw new Error('No data');
+
+  const timestamps = result.timestamp || [];
+  const closes = result.indicators?.quote?.[0]?.close || [];
+
+  return timestamps.map((ts, i) => ({
+    date: new Date(ts * 1000).toISOString().slice(0, 10),
+    close: closes[i] ?? null,
+  })).filter(d => d.close !== null);
+}
+
+async function fetchAll() {
+  const runId = ++fetchRunId;
+
+  const active = symbols.filter(s => activeSymbols.includes(s.ticker));
+  if (!active.length) return;
+
+  const days = PERIODS.find(p => p.label === period)?.days || 90;
+  const fetchBtn = document.getElementById('fetchBtn');
+  const fetchLabel = document.getElementById('fetchLabel');
+
+  fetchBtn.disabled = true;
+  rawData = {};
+  showLoader('준비중...');
+
+  const statuses = {};
+
+  for (const sym of active) {
+    if (runId !== fetchRunId) break;
+    fetchLabel.textContent = `${sym.ticker} 로딩...`;
+    showLoader(sym.ticker);
+    try {
+      const prices = await fetchYahoo(sym.ticker, days);
+      rawData[sym.ticker] = prices;
+      statuses[sym.ticker] = 'ok';
+    } catch(e) {
+      console.warn(sym.ticker, e);
+      statuses[sym.ticker] = 'err';
+    }
+  }
+
+  if (runId === fetchRunId) {
+    fetchBtn.disabled = false;
+    fetchLabel.textContent = '데이터 조회';
+    rebuildChart(statuses);
+  }
+}
+
+// ── Chart ─────────────────────────────────────────────────
+function rebuildChart(statuses = {}) {
+  const active = symbols.filter(s => activeSymbols.includes(s.ticker));
+
+  // Collect all dates
+  const dateSet = new Set();
+  for (const sym of active) {
+    (rawData[sym.ticker] || []).forEach(p => dateSet.add(p.date));
+  }
+  const dates = Array.from(dateSet).sort();
+
+  if (!dates.length) {
+    showPlaceholder();
+    return;
+  }
+
+  // Build price map per ticker
+  const priceMap = {};
+  for (const sym of active) {
+    priceMap[sym.ticker] = {};
+    (rawData[sym.ticker] || []).forEach(p => { priceMap[sym.ticker][p.date] = p.close; });
+  }
+
+  // Find first price for pct mode
+  const firstPrice = {};
+  if (mode === 'pct') {
+    for (const sym of active) {
+      const first = dates.find(d => priceMap[sym.ticker][d] != null);
+      if (first) firstPrice[sym.ticker] = priceMap[sym.ticker][first];
+    }
+  }
+
+  const datasets = active.map((sym, i) => {
+    const color = COLORS[symbols.indexOf(sym) % COLORS.length];
+    const dataPoints = dates.map(d => {
+      const v = priceMap[sym.ticker][d];
+      if (v == null) return null;
+      if (mode === 'pct') {
+        const fp = firstPrice[sym.ticker];
+        return fp ? parseFloat(((v - fp) / fp * 100).toFixed(2)) : null;
+      }
+      return v;
+    });
+    return {
+      label: sym.label,
+      data: dataPoints,
+      borderColor: color,
+      backgroundColor: color + '18',
+      borderWidth: 2,
+      pointRadius: 0,
+      pointHoverRadius: 4,
+      tension: 0.3,
+      spanGaps: true,
+    };
+  });
+
+  // Format X labels
+  const labels = dates.map(d => {
+    const [, m, day] = d.split('-');
+    return `${m}/${day}`;
+  });
+
+  // Destroy old chart
+  if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+
+  // Build canvas
+  const wrap = document.getElementById('chartWrap');
+  wrap.innerHTML = '';
+  const canvas = document.createElement('canvas');
+  canvas.style.width = '100%';
+  wrap.style.minHeight = 'unset';
+  wrap.appendChild(canvas);
+
+  chartInstance = new Chart(canvas, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      aspectRatio: window.innerWidth < 480 ? 1.4 : 2.2,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          labels: {
+            color: '#8b949e',
+            font: { family: 'JetBrains Mono', size: 11 },
+            boxWidth: 14,
+            padding: 14,
+          }
+        },
+        tooltip: {
+          backgroundColor: '#0d1117',
+          borderColor: '#30363d',
+          borderWidth: 1,
+          titleColor: '#8b949e',
+          bodyFont: { family: 'JetBrains Mono', size: 12 },
+          callbacks: {
+            label: ctx => {
+              const v = ctx.parsed.y;
+              if (v == null) return null;
+              const sym = active[ctx.datasetIndex];
+              const prefix = mode === 'pct' ? (v >= 0 ? '+' : '') : '';
+              const suffix = mode === 'pct' ? '%' : (sym?.currency === 'KRW' ? ' ₩' : ' $');
+              return ` ${ctx.dataset.label}: ${prefix}${mode === 'pct' ? v.toFixed(2) : v.toLocaleString()}${suffix}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#4d555e', font: { family: 'JetBrains Mono', size: 10 }, maxTicksLimit: 8 },
+          grid: { color: '#21262d' },
+        },
+        y: {
+          ticks: {
+            color: '#4d555e',
+            font: { family: 'JetBrains Mono', size: 10 },
+            callback: v => mode === 'pct' ? `${v > 0 ? '+' : ''}${v.toFixed(1)}%` : v.toLocaleString(),
+          },
+          grid: { color: '#21262d' },
+        }
+      }
+    }
+  });
+
+  // Status bar
+  const sb = document.getElementById('statusBar');
+  sb.style.display = 'flex';
+  sb.innerHTML = Object.entries(statuses).map(([t, s]) =>
+    `<span class="status-dot ${s}"></span><span style="font-size:10px;color:${s==='ok'?'#8b949e':'#ff4d4d'}">${t}</span>`
+  ).join('');
+
+  // Stats (pct mode only)
+  renderStats(active, priceMap, dates, firstPrice);
+}
+
+function renderStats(active, priceMap, dates, firstPrice) {
+  const wrap = document.getElementById('statsWrap');
+  const el = document.getElementById('stats');
+  if (mode !== 'pct' || !dates.length) { wrap.style.display = 'none'; return; }
+
+  wrap.style.display = 'block';
+  wrap.classList.add('fade-in');
+  el.innerHTML = '';
+
+  active.forEach((sym, i) => {
+    const color = COLORS[symbols.indexOf(sym) % COLORS.length];
+    const fp = firstPrice[sym.ticker];
+    const lastDate = [...dates].reverse().find(d => priceMap[sym.ticker][d] != null);
+    const last = lastDate ? priceMap[sym.ticker][lastDate] : null;
+    const pct = (fp && last) ? ((last - fp) / fp * 100) : null;
+
+    const card = document.createElement('div');
+    card.className = 'stat-card fade-in';
+    card.style.setProperty('--chip-color', color);
+    card.innerHTML = `
+      <div class="stat-label">${sym.label}</div>
+      <div class="stat-value ${pct==null?'na':pct>=0?'pos':'neg'}">
+        ${pct==null ? '—' : `${pct>=0?'+':''}${pct.toFixed(2)}%`}
+      </div>
+      <div class="stat-period">${period} 수익률</div>
+    `;
+    el.appendChild(card);
+  });
+}
+
+function showLoader(sym) {
+  const wrap = document.getElementById('chartWrap');
+  wrap.style.minHeight = '300px';
+  wrap.innerHTML = `
+    <div class="loader-wrap">
+      <div class="spinner"></div>
+      <div>데이터 수집 중...</div>
+      <div class="loader-sym">${sym}</div>
+    </div>`;
+  document.getElementById('statusBar').style.display = 'none';
+  document.getElementById('statsWrap').style.display = 'none';
+}
+
+function showPlaceholder() {
+  const wrap = document.getElementById('chartWrap');
+  wrap.style.minHeight = '300px';
+  wrap.innerHTML = `
+    <div class="placeholder">
+      <div class="icon">📈</div>
+      <div>종목을 선택하고 <strong>▶ 데이터 조회</strong>를 눌러주세요</div>
+    </div>`;
+}
+
+init();
+</script>
+</body>
+</html>
